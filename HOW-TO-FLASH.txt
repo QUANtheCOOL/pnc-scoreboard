@@ -1,0 +1,163 @@
+PNC SCOREBOARD - HOW TO FLASH (updated Dec 23 2026: phone page + Wi-Fi updates)
+=========================================================
+
+What this does
+- Shows the Pirates game live: score, inning, count, outs, and lights the base
+  LEDs for runners on base. The strip flashes for runs, home runs, grand slams
+  and wins.
+- When there's no game it shows the next game. In the off-season it counts
+  down to Opening Day (Mar 25, 2027 vs the Athletics).
+- About once an hour when nothing is on, it replays the last Pirates win pitch
+  by pitch (right now that's Sep 27, 2026: W 4-2 at Detroit). Start or stop a
+  replay from the phone page (or BOOT while it's still reachable).
+- Phone page: http://pnc-scoreboard.local, or the address on the screen. Works
+  from any phone on the same Wi-Fi. No buttons or USB needed after sealing.
+
+ONE-TIME SETUP ON THE COMPUTER (Arduino IDE 2)
+1. File > Preferences > "Additional boards manager URLs", add:
+   https://espressif.github.io/arduino-esp32/package_esp32_index.json
+2. Tools > Board > Boards Manager: install "esp32 by Espressif Systems".
+   (I tested with version 3.3.5.)
+3. Sketch > Include Library > Manage Libraries, install these five:
+   - Adafruit GFX Library
+   - Adafruit ILI9341   (say yes if it offers Adafruit BusIO too)
+   - FastLED
+   - WiFiManager by tzapu
+   - ArduinoJson by Benoit Blanchon (version 7)
+
+BOARD SETTINGS (Tools menu) - these matter
+- Board: "ESP32S3 Dev Module"
+- Flash Size: "16MB (128Mb)"
+- PSRAM: "OPI PSRAM"
+- Partition Scheme: "16M Flash (3MB APP/9.9MB FATFS)"   (same as before)
+  This one has TWO 3 MB app slots, which is what Wi-Fi updates need: a new
+  version goes into the spare slot and the old one stays until the new one
+  proves itself. The sketch is about 1.5 MB.
+- Erase All Flash Before Sketch Upload: "Disabled" (keeps Wi-Fi and settings)
+- Port: the COM port of the USB-C port marked UART.
+
+FLASH IT
+1. Unplug the 5V supply from the rail board first. Never have USB and the
+   5VIN feed connected at the same time.
+2. Open pnc_scoreboard/pnc_scoreboard.ino and press Upload. The folder now has
+   three files (pnc_scoreboard.ino, web_page.h, update_ca.h). Keep them
+   together; the IDE shows the two .h files as extra tabs.
+3. Open Tools > Serial Monitor at 115200 to watch what it's doing.
+
+SETTINGS AT THE TOP OF THE SKETCH
+- HOME_LED 1 = Home + 1B + 2B + 3B on the base chain. Set 0 for the 3-base
+  layout (1B, 2B, 3B only).
+- STRIP_N 60 = LEDs on the strip. MAX_MILLIAMPS 2000 keeps a 5V 3A supply safe.
+- SKY_N 16 = LEDs in the row behind the skyline (count yours with "sky" in
+  the Serial Monitor). TOP_N 0 = no second row. See skyline-build/README.txt.
+- ROTATION / INVERT_COLORS if the screen is upside down or the colors look
+  like a photo negative.
+
+FIRST START (Wi-Fi)
+1. The screen shows a QR code. Scan it with a phone to join the
+   "PNC-Scoreboard-Setup" network (or join it by hand).
+2. The setup page opens (if not, browse to 192.168.4.1). Pick the home Wi-Fi,
+   type the password, and set:
+   - time zone (ET for Pittsburgh)
+   - LED brightness (5 to 100)
+   - replay every N minutes (0 = never)
+   - quiet hours for the LEDs (e.g. 23-7)
+   - replay game ID (0 = the last Pirates win)
+   The setup page is black and gold now and only asks for the Wi-Fi and the
+   time zone. Everything else is on the phone page.
+3. Save. It restarts and connects, then shows a "Phone controls" QR code for
+   about 9 seconds. To redo Wi-Fi later: phone page > Maintenance > Wi-Fi
+   setup, or hold BOOT 3 seconds, or type "setup" in the Serial Monitor.
+   A new house (Dad's) needs nothing: when the saved Wi-Fi isn't found, the
+   setup QR code comes up by itself. If nobody uses it for 10 minutes it
+   restarts and tries the saved Wi-Fi again. Don't hold BOOT while plugging it in: that
+   starts the chip's download mode and the scoreboard stays dark.
+   (Dec 16 update; the Dec 13 draft said to hold BOOT at power-on.)
+
+BENCH TESTS OVER USB (type in the Serial Monitor)
+- help          list commands
+- demo          built-in walk-off grand slam, bottom 9th, no internet needed
+- replay        replay the last Pirates win from MLB's data
+- hr / slam / run / win   play one LED effect
+- leds          step through the base LEDs one at a time
+- date 2027-03-25   pretend it's that day (restarts), "date off" to undo
+- bright 60     set LED brightness
+- status        print what it knows right now
+- ip            print the phone page address and the PIN
+- update        check the update link now
+
+IF SOMETHING LOOKS OFF
+- Screen white or blank: check CS 10, DC 9, RST 8, MOSI 11, SCK 12, VCC/LED on
+  3V3. These are the pins that worked on Dec 7.
+- Screen colors wrong: flip INVERT_COLORS.
+- Strip or bases dark: data goes GPIO4 (strip) and GPIO5 (bases) through the
+  74AHCT125 board. Try "leds" and "win". Only the Home breakout was proven
+  working, so a dark base may be the breakout, not the code.
+- Colors swapped on the LEDs (red shows green): change GRB to RGB in the two
+  FastLED.addLeds lines.
+- "No data" screen: Wi-Fi is up but MLB's site didn't answer. It retries on
+  its own.
+- Replay takes a while to start: it downloads a big game file (1 to 2 MB)
+  first. The built-in demo runs if that fails.
+
+
+=========================================================================
+PHONE PAGE (added Dec 23)
+=========================================================================
+- Open http://pnc-scoreboard.local, or http://<the address on the screen>.
+  Some Android phones don't know ".local" names: use the number then.
+  The number is on the idle/off-season screens ("Phone: 192.168.x.x") and on
+  the QR screen at start-up. It can change at a new house or after the router
+  restarts.
+- Open to anyone on the home Wi-Fi: replay, fireworks, home run, grand slam,
+  run, brightness, night mode, auto replay, time zone, status.
+- Behind the PIN (Maintenance, default 1979, change it there): install
+  firmware, update link, automatic updates on/off, game to replay, Wi-Fi
+  setup, restart. 5 wrong PINs locks it for 5 minutes.
+- On iPhone: Share > Add to Home Screen gives Dad an app-style icon.
+
+=========================================================================
+UPDATING WITHOUT USB (added Dec 23)
+=========================================================================
+Make the file (each time you change the code)
+1. If this build is meant for automatic updates, raise FW_VERSION at the top
+   of the sketch by 1 (it's 1 now).
+2. Sketch > Export Compiled Binary. The file is
+   pnc_scoreboard/build/esp32.esp32.esp32s3/pnc_scoreboard.ino.bin
+   Use that one, NOT ...bootloader.bin or ...merged.bin (the board refuses
+   those, and refuses any firmware that couldn't update itself again).
+
+A) From a phone on the same Wi-Fi
+   Phone page > Maintenance > PIN > Install firmware > pick the .bin >
+   Install. It shows progress, restarts, and the page reconnects by itself.
+
+B) From anywhere (GitHub)
+   One-time setup (yours to do, nothing is created for you):
+   1. On GitHub, create a PUBLIC repository named pnc-scoreboard under
+      QUANtheCOOL. (Another name works: put the new link on the phone page,
+      Maintenance > Update link.) The board downloads without signing in, so
+      the release files must be public. They hold no Wi-Fi passwords; the
+      PIN you set on the phone page lives on the board, not in the file.
+   2. Releases > Draft a new release, tag v1. Attach two files:
+        firmware.bin   (pnc_scoreboard.ino.bin, renamed)
+        version.txt    (a text file with just: 1)
+      Publish the release.
+   The board reads
+     https://github.com/QUANtheCOOL/pnc-scoreboard/releases/latest/download/version.txt
+   about 3 minutes after start-up and every 6 hours. If the number is higher
+   than its FW_VERSION it downloads firmware.bin and installs it, never during
+   a live game, a replay or a light show.
+   To ship a fix later: FW_VERSION 2 > export > new release v2 with the new
+   firmware.bin and version.txt holding 2. "Latest" moves by itself.
+   The download checks GitHub's certificates for real.
+
+If a new version is bad
+- Each new version starts "on trial". It's kept once it has been on Wi-Fi
+  with its phone page running for a minute and has reached the update link.
+  If it crashes, or isn't healthy within 12 minutes, the chip goes back to
+  the previous version by itself, and automatic updates skip that number.
+- A broken or half-downloaded file is never switched to: it's checked
+  completely before the board restarts into it.
+
+Settings (Tools menu) don't change for any of this. The same board settings
+as above also make the exported .bin right.
